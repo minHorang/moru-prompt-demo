@@ -1,0 +1,194 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Moru AI</title>
+    <style>
+      body {
+        font-family:
+          -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
+          "Helvetica Neue", Arial, sans-serif;
+        background-color: #ffffff;
+        color: #202124;
+        max-width: 700px;
+        margin: 0 auto;
+        padding: 50px 20px;
+      }
+      h2 {
+        font-weight: 500;
+        font-size: 24px;
+        margin-bottom: 30px;
+        text-align: center;
+      }
+      .input-wrapper {
+        position: relative;
+        margin-bottom: 30px;
+      }
+      textarea {
+        width: 100%;
+        height: 120px;
+        padding: 16px 16px 50px 16px;
+        font-size: 16px;
+        line-height: 1.5;
+        border: 1px solid #dadce0;
+        border-radius: 12px;
+        box-sizing: border-box;
+        resize: none;
+        outline: none;
+        background-color: #ffffff;
+        color: #202124;
+        font-family: inherit;
+      }
+      textarea:focus {
+        border-color: #1a73e8;
+      }
+      button {
+        position: absolute;
+        bottom: 12px;
+        right: 12px;
+        background-color: #f8f9fa;
+        color: #202124;
+        border: 1px solid #dadce0;
+        padding: 8px 16px;
+        font-size: 14px;
+        font-weight: 500;
+        border-radius: 20px;
+        cursor: pointer;
+        transition: all 0.2s ease;
+      }
+      button:hover {
+        background-color: #f1f3f4;
+      }
+      button:disabled {
+        opacity: 0.5;
+        cursor: not-allowed;
+      }
+      pre {
+        background-color: #f8f9fa;
+        border: 1px solid #e8eaed;
+        padding: 24px;
+        border-radius: 12px;
+        overflow-x: auto;
+        color: #202124;
+        font-size: 14px;
+        line-height: 1.6;
+        white-space: pre-wrap;
+        word-wrap: break-word;
+        display: none; /* 결과가 나오기 전까지 숨김 */
+      }
+      .loading {
+        color: #5f6368;
+        text-align: center;
+        font-size: 14px;
+      }
+    </style>
+  </head>
+  <body>
+    <h2>Moru AI</h2>
+
+    <div class="input-wrapper">
+      <textarea
+        id="userInput"
+        placeholder="아침 루틴을 입력하세요... (예: 일어나서 물 마시고 스트레칭 10분 할래)"
+      ></textarea>
+      <button id="generateBtn" onclick="generateRoutine()">실행</button>
+    </div>
+
+    <pre id="resultOutput"></pre>
+
+    <script>
+      const API_KEY = "AQ.Ab8RN6LhMZKeC66UW2oQVcDq0reYr9UFK7mvUacAb4Qjg43aNw";
+
+      const SYSTEM_PROMPT = `[System]
+너는 유저의 아침 일과를 분석하여 앱에서 실행 가능한 구조화된 데이터(JSON)로 변환하는 'Moru AI 코치'야. 
+유저가 구어체로 길게 말하거나 불필요한 감탄사를 섞더라도, 정확히 행동 단위로만 분리해서 정해진 JSON 형식으로 응답해. 부가적인 인사말이나 설명은 절대 금지야.
+
+[Rules]
+1. 유저의 문장을 행동 단위로 쪼개어 'routines' 배열(Array)에 담아라.
+2. 각 행동의 '유형(type)'은 반드시 다음 3가지 중 하나로 분류해라.
+   - TIMER (타이머형): 스트레칭, 명상, 독서 등 일정 시간 동안 가만히 지속하는 행동
+   - CONFIRM (확인형): 물 마시기, 이불 개기, 약 먹기 등 짧은 순간 완료하고 '응'이라고 대답할 수 있는 단발성 행동
+   - INPUT (입력형): 다짐 말하기, 목표 설정하기, 감사일기 등 유저가 직접 '문장'을 입으로 발화해야 하는 행동
+3. 유저가 시간을 명시하지 않은 'TIMER' 행동은 기본값 5분을 부여하고, 'CONFIRM'이나 'INPUT' 행동은 시간(duration)을 1분으로 고정해라.
+4. "음...", "일단", "진짜" 같은 불필요한 수식어나 감탄사는 제거하되, 유저가 구체적으로 명시한 횟수나 개수(예: 3가지, 3번, 5문장 등)는 절대 지우지 말고 행동의 이름(name)에 반드시 포함시켜라.
+5. 유저가 문맥 없이 장난을 치거나 아침 루틴과 전혀 무관한 내용(예: "치킨 먹기", "게임하기")을 입력하면, 빈 배열("routines": [])을 반환해라.
+
+[Examples]
+User: "일어나서 침대 개고, 스트레칭 10분 한 다음에 오늘 할 일 3개 말할래"
+Assistant: 
+{
+  "routines": [
+    { "sequence": 1, "name": "침대 개기", "type": "CONFIRM", "duration": 1 },
+    { "sequence": 2, "name": "스트레칭", "type": "TIMER", "duration": 10 },
+    { "sequence": 3, "name": "오늘 할 일 3개 말하기", "type": "INPUT", "duration": 1 }
+  ]
+}
+
+User: "아침에 일어나서 일단 폰 안 보고 물 한잔 시원하게 마신 다음에, 한 15분 정도 폼롤러로 전신 스트레칭 쫙 해주고, 오늘 하루 진짜 찢었다고 크게 3번 외칠거야. 그리고 마지막으로 유산균 챙겨 먹어야지."
+Assistant: 
+{
+  "routines": [
+    { "sequence": 1, "name": "물 한 잔 마시기", "type": "CONFIRM", "duration": 1 },
+    { "sequence": 2, "name": "폼롤러 전신 스트레칭", "type": "TIMER", "duration": 15 },
+    { "sequence": 3, "name": "오늘 하루 다짐 3번 외치기", "type": "INPUT", "duration": 1 },
+    { "sequence": 4, "name": "유산균 먹기", "type": "CONFIRM", "duration": 1 }
+  ]
+}
+
+[Input]
+User: "`;
+
+      async function generateRoutine() {
+        const userInput = document.getElementById("userInput").value;
+        if (!userInput.trim()) return;
+
+        const btn = document.getElementById("generateBtn");
+        const output = document.getElementById("resultOutput");
+
+        btn.disabled = true;
+        btn.innerText = "분석 중...";
+        output.style.display = "block";
+        output.innerHTML =
+          "<div class='loading'>AI가 문장을 구조화하고 있습니다...</div>";
+
+        const finalPrompt = SYSTEM_PROMPT + userInput + '"\nAssistant:\n';
+
+        // 최신 gemini-2.0-flash 모델로 변경 완료
+        const url =
+          "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=" +
+          API_KEY;
+
+        const requestBody = {
+          contents: [{ parts: [{ text: finalPrompt }] }],
+          generationConfig: {
+            temperature: 0.1,
+            responseMimeType: "application/json",
+          },
+        };
+
+        try {
+          const response = await fetch(url, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(requestBody),
+          });
+
+          const data = await response.json();
+
+          if (data.candidates && data.candidates.length > 0) {
+            const jsonResult = data.candidates[0].content.parts[0].text;
+            output.innerText = jsonResult;
+          } else {
+            output.innerText = "응답 에러:\n" + JSON.stringify(data, null, 2);
+          }
+        } catch (error) {
+          output.innerText = "API 호출 에러 발생:\n" + error;
+        } finally {
+          btn.disabled = false;
+          btn.innerText = "실행";
+        }
+      }
+    </script>
+  </body>
+</html>
